@@ -6,6 +6,14 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import Qt, QThread, Signal
 
+import os
+from dotenv import load_dotenv
+
+# Carga las variables del archivo .env al entorno
+load_dotenv()
+
+urlglobal = os.getenv("RPC_URL", "http://localhost:3061/")
+
 
 # 1. Hilo dedicado para hacer la petición al servidor RPC
 class WorkerRPC(QThread):
@@ -54,7 +62,7 @@ class CalculadoraRPC(QWidget):
         super().__init__()
         self.setWindowTitle("Cliente RPC - Calculadora (con QThread)")
         self.resize(320, 220)
-        self.url_servidor = "http://localhost:8000/"
+        self.url_servidor = urlglobal
         self.worker = None  # Guardamos referencia para que Python no destruya el hilo antes de tiempo
 
         self.crear_interfaz()

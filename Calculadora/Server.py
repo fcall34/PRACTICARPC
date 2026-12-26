@@ -1,4 +1,15 @@
 from xmlrpc.server import SimpleXMLRPCServer
+from socketserver import ThreadingMixIn
+import os
+from dotenv import load_dotenv
+
+# Carga las variables del archivo .env al entorno
+load_dotenv()
+
+
+
+host = os.getenv("HOST", "0.0.0.0")
+puerto = int(os.getenv("PUERTO", 3061))
 
 def sumar(a, b):
     print(f"Calculando {a} + {b}...")
@@ -20,8 +31,11 @@ def Dividir(a, b):
         raise ValueError("No se puede dividir entre cero.")
     return a / b
 
-servidor = SimpleXMLRPCServer(("localhost", 8000))
-print("Servidor RPC escuchando en el puerto 8000...")
+class ThreadedXMLRPCServer(ThreadingMixIn, SimpleXMLRPCServer):
+    pass
+
+servidor = ThreadedXMLRPCServer((host, puerto), allow_none=True)
+print(f"Servidor RPC escuchando en el puerto {puerto}...")
 
 servidor.register_function(sumar, "sumar")
 servidor.register_function(Restar, "restar")
