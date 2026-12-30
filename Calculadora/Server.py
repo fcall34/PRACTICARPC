@@ -37,12 +37,11 @@ def dividir(numeros):
 
 def modulo(numeros):
     print(f"Módulo de {numeros}...")
-    res = numeros[0]
-    for n in numeros[1:]:
-        if n == 0:
-            raise ValueError("No se puede calcular módulo entre cero.")
-        res %= n
-    return res
+    if len(numeros) != 2:
+        raise ValueError("La operación de módulo solo acepta 2 números (a, b).")
+    if numeros[1] == 0:
+        raise ValueError("No se puede calcular módulo entre cero.")
+    return numeros[0] % numeros[1]
 
 def potencia(numeros):
     print(f"Potencia de {numeros}...")
@@ -53,19 +52,19 @@ def potencia(numeros):
 
 def raiz(numeros):
     print(f"Raíz de {numeros}...")
-    # Si mandas 1 número, saca raíz cuadrada; si mandas 2 o más, va aplicando la raíz sucesiva
     if len(numeros) == 1:
         if numeros[0] < 0:
-            raise ValueError("No se puede calcular raíz par de un número negativo.")
+            raise ValueError("No se puede calcular raíz cuadrada de un número negativo.")
         return numeros[0] ** 0.5
-    res = numeros[0]
-    for n in numeros[1:]:
+    elif len(numeros) == 2:
+        a, n = numeros[0], numeros[1]
         if n == 0:
             raise ValueError("El índice de la raíz no puede ser cero.")
-        if res < 0 and n % 2 == 0:
+        if a < 0 and n % 2 == 0:
             raise ValueError("No se puede calcular raíz par de un número negativo.")
-        res = res ** (1 / n)
-    return res
+        return a ** (1 / n)
+    else:
+        raise ValueError("La operación de raíz solo acepta 1 o 2 números (número, índice).")
 
 class ThreadedXMLRPCServer(ThreadingMixIn, SimpleXMLRPCServer):
     pass
