@@ -9,40 +9,28 @@ from PySide6.QtCore import Qt, QThread, Signal
 import os
 from dotenv import load_dotenv
 
-# Carga las variables del archivo .env al entorno
 load_dotenv()
 
-urlglobal = os.getenv("RPC_URL", "http://localhost:3061/")
+urlglobal = os.getenv("RPC_URL", "http://localhost:3062/")
 
 
-# 1. Hilo dedicado para hacer la petición al servidor RPC
 class WorkerRPC(QThread):
-    # Señales para comunicar el resultado o error de vuelta a la interfaz
     resultado_listo = Signal(object)
     error_ocurrido = Signal(str)
 
-    def __init__(self, url, operacion, a, b):
+    def __init__(self, url, operacion, numeros):
         super().__init__()
         self.url = url
         self.operacion = operacion
-        self.a = a
-        self.b = b
+        self.numeros = numeros
 
     def run(self):
-        # Todo lo que está aquí corre en segundo plano (no congela la ventana)
         try:
             proxy = xmlrpc.client.ServerProxy(self.url)
 
-            if self.operacion == "sumar":
-                res = proxy.sumar(self.a, self.b)
-            elif self.operacion == "restar":
-                res = proxy.restar(self.a, self.b)
-            elif self.operacion == "multiplicar":
-                res = proxy.multiplicar(self.a, self.b)
-            elif self.operacion == "dividir":
-                res = proxy.dividir(self.a, self.b)
-            else:
-                raise ValueError("Operación no válida.")
+            # Llama dinámicamente al método del servidor según el nombre de la operación
+            metodo = getattr(proxy, self.operacion)
+            res = metodo(self.numeros)
 
             self.resultado_listo.emit(res)
 
@@ -56,45 +44,62 @@ class WorkerRPC(QThread):
             self.error_ocurrido.emit(f"Error inesperado:\n{e}")
 
 
-# 2. Ventana principal
 class CalculadoraRPC(QWidget):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Cliente RPC - Calculadora (con QThread)")
-        self.resize(320, 220)
+        self.setWindowTitle("Cliente RPC - Calculadora (N números)")
+        self.resize(360, 220)
         self.url_servidor = urlglobal
-        self.worker = None  # Guardamos referencia para que Python no destruya el hilo antes de tiempo
+        self.worker = None
 
         self.crear_interfaz()
 
     def crear_interfaz(self):
         layout_principal = QVBoxLayout()
 
-        self.input_a = QLineEdit()
-        self.input_a.setPlaceholderText("Ingresa el primer número (a)")
-        layout_principal.addWidget(self.input_a)
+        self.label_instruccion = QLabel("Ingresa los números separados por comas:")
+        layout_principal.addWidget(self.label_instruccion)
 
-        self.input_b = QLineEdit()
-        self.input_b.setPlaceholderText("Ingresa el segundo número (b)")
-        layout_principal.addWidget(self.input_b)
+        self.input_numeros = QLineEdit()
+        self.input_numeros.setPlaceholderText("Ejemplo: 10, 5, 2, 4")
+        layout_principal.addWidget(self.input_numeros)
 
-        layout_botones = QHBoxLayout()
         self.botones = []
-        operaciones = [
+
+        # Primera fila de botones
+        layout_fila1 = QHBoxLayout()
+        operaciones_fila1 = [
             ("+", "sumar"),
             ("-", "restar"),
             ("×", "multiplicar"),
             ("÷", "dividir")
         ]
 
-        for simbolo, nombre_op in operaciones:
+        for simbolo, nombre_op in operaciones_fila1:
             boton = QPushButton(simbolo)
             boton.setStyleSheet("font-size: 16px; font-weight: bold; padding: 8px;")
             boton.clicked.connect(lambda checked, op=nombre_op: self.ejecutar_operacion(op))
-            layout_botones.addWidget(boton)
+            layout_fila1.addWidget(boton)
             self.botones.append(boton)
 
-        layout_principal.addLayout(layout_botones)
+        layout_principal.addLayout(layout_fila1)
+
+        # Segunda fila de botones
+        layout_fila2 = QHBoxLayout()
+        operaciones_fila2 = [
+            ("√ Raíz", "raiz"),
+            ("% Módulo", "modulo"),
+            ("^ Potencia", "potencia")
+        ]
+
+        for simbolo, nombre_op in operaciones_fila2:
+            boton = QPushButton(simbolo)
+            boton.setStyleSheet("font-size: 14px; font-weight: bold; padding: 8px;")
+            boton.clicked.connect(lambda checked, op=nombre_op: self.ejecutar_operacion(op))
+            layout_fila2.addWidget(boton)
+            self.botones.append(boton)
+
+        layout_principal.addLayout(layout_fila2)
 
         self.label_resultado = QLabel("Resultado: -")
         self.label_resultado.setAlignment(Qt.AlignCenter)
@@ -108,19 +113,35 @@ class CalculadoraRPC(QWidget):
             boton.setEnabled(habilitados)
 
     def ejecutar_operacion(self, operacion):
-        try:
-            a = float(self.input_a.text())
-            b = float(self.input_b.text())
-        except ValueError:
-            QMessageBox.warning(self, "Error de entrada", "Por favor ingresa números válidos.")
+        texto = self.input_numeros.text().strip()
+        if not texto:
+            QMessageBox.warning(self, "Error de entrada", "Por favor ingresa al menos un número.")
             return
 
-        # Desactivar botones y mostrar estado mientras el servidor responde
+        # Separar por comas y convertir cada elemento a float (ignorando espacios)
+        try:
+            numeros = [float(x.strip()) for x in texto.split(",") if x.strip()]
+            if len(numeros) == 0:
+                raise ValueError
+        except ValueError:
+            QMessageBox.warning(
+                self, "Error de entrada",
+                "Formato inválido. Ingresa números separados por comas (ej: 10, 5, 2)."
+            )
+            return
+
+        # Todas excepto raíz necesitan al menos 2 números
+        if operacion != "raiz" and len(numeros) < 2:
+            QMessageBox.warning(
+                self, "Faltan datos",
+                f"La operación '{operacion}' requiere al menos 2 números."
+            )
+            return
+
         self.cambiar_estado_botones(False)
         self.label_resultado.setText("Calculando...")
 
-        # Crear e iniciar el hilo secundario
-        self.worker = WorkerRPC(self.url_servidor, operacion, a, b)
+        self.worker = WorkerRPC(self.url_servidor, operacion, numeros)
         self.worker.resultado_listo.connect(self.mostrar_resultado)
         self.worker.error_ocurrido.connect(self.mostrar_error)
         self.worker.finished.connect(lambda: self.cambiar_estado_botones(True))
@@ -140,4 +161,4 @@ if __name__ == "__main__":
     app = QApplication(sys.argv)
     ventana = CalculadoraRPC()
     ventana.show()
-    sys.exit(app.exec())
+    sys.exit(app.exec())    
