@@ -47,7 +47,7 @@ class WorkerRPC(QThread):
 class CalculadoraRPC(QWidget):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Cliente RPC - Calculadora (N números)")
+        self.setWindowTitle("Calculadora")
         self.resize(360, 220)
         self.url_servidor = urlglobal
         self.worker = None
