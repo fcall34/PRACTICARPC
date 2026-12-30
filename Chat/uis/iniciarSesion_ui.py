@@ -26,6 +26,27 @@ class Ui_Form(object):
                 color: #ffffff;
                 font-family: "Segoe UI";
             }
+            QMessageBox {
+            background-color: #18181b;
+        }
+
+        QMessageBox QLabel {
+            color: #e4e4e7;
+            font-size: 13px;
+        }
+
+        QMessageBox QPushButton {
+            background-color: #2563eb;
+            color: #ffffff;
+            border: none;
+            border-radius: 6px;
+            padding: 6px 18px;
+            min-width: 70px;
+        }
+
+        QMessageBox QPushButton:hover {
+            background-color: #1d4ed8;
+        }
 
             /* Tarjeta central */
             QFrame#card_login {
