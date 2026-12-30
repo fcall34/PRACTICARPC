@@ -26,7 +26,7 @@ BUFFER_SIZE = 1024
 server = None
 connected = False
 
-BASE_DIR = Path(__file__).resolve().parent.parent
+BASE_DIR = Path(__file__).resolve().parent
 IMAGES_DIR = BASE_DIR / "images"
 
 

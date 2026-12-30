@@ -252,13 +252,13 @@ class Ui_Form(object):
             QCoreApplication.translate("Form", "IP del Servidor", None)
         )
         self.lineEdit_3.setPlaceholderText(
-            QCoreApplication.translate("Form", "Ej. 127.0.0.1", None)
+            QCoreApplication.translate("Form", "Ej. 3.149.102.2", None)
         )
         self.label_6.setText(
             QCoreApplication.translate("Form", "Puerto", None)
         )
         self.lineEdit_4.setPlaceholderText(
-            QCoreApplication.translate("Form", "Ej. 3061", None)
+            QCoreApplication.translate("Form", "Ej. 3062", None)
         )
         self.label_7.setText(
             QCoreApplication.translate("Form", "Inicio de Sesión", None)
