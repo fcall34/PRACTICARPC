@@ -14,7 +14,7 @@ python3 -m venv .venv
 
 source .venv/bin/activate
 
-pip intall requirements.txt
+pip intall -r requirements.txt
 
 Para salir del entorno virtual:
 
