@@ -1,0 +1,109 @@
+syntax = "proto3";
+package chat;
+
+service ChatService {
+  // Flujo bidireccional en tiempo real (reemplaza al socket TCP persistente)
+  rpc ConectarChat (stream EventoCliente) returns (stream EventoServidor);
+
+  // Llamadas puntuales (Unary RPC) para historiales
+  rpc ObtenerHistorialPrivado (PeticionHistorialPrivado) returns (RespuestaHistorial);
+  rpc ObtenerHistorialGrupo (PeticionHistorialGrupo) returns (RespuestaHistorial);
+  rpc ObtenerHistorialCanal (PeticionHistorialCanal) returns (RespuestaHistorial);
+}
+
+// ==================== MENSAJES DE HISTORIAL ====================
+message MensajeHistorial {
+  string remitente = 1;
+  string contenido = 2;
+  string fecha_envio = 3;
+}
+
+message PeticionHistorialPrivado {
+  string usuario_actual = 1;
+  string usuario_objetivo = 2;
+}
+
+message PeticionHistorialGrupo {
+  int32 id_grupo = 1;
+  string usuario_solicitante = 2;
+}
+
+message PeticionHistorialCanal {
+  int32 id_canal = 1;
+}
+
+message RespuestaHistorial {
+  repeated MensajeHistorial mensajes = 1;
+}
+
+// ==================== EVENTOS EN TIEMPO REAL ====================
+message EventoCliente {
+  oneof tipo {
+    MensajeGlobal mensaje_global = 1;
+    MensajePrivado mensaje_privado = 2;
+    MensajeGrupo mensaje_grupo = 3;
+    MensajeCanal mensaje_canal = 4;
+    NotificacionNuevoGrupo nuevo_grupo = 5;
+    NotificacionNuevoCanal nuevo_canal = 6;
+  }
+}
+
+message EventoServidor {
+  oneof tipo {
+    ListaUsuarios lista_usuarios = 1;
+    MensajeGlobal mensaje_global = 2;
+    MensajePrivado mensaje_privado = 3;
+    MensajeGrupo mensaje_grupo = 4;
+    MensajeCanal mensaje_canal = 5;
+    NotificacionNuevoGrupo nuevo_grupo = 6;
+    NotificacionNuevoCanal nuevo_canal = 7;
+    AvisoSistema aviso = 8;
+    bool sesion_duplicada = 9;
+  }
+}
+
+message ListaUsuarios {
+  repeated string usuarios = 1;
+}
+
+message MensajeGlobal {
+  string remitente = 1;
+  string contenido = 2;
+}
+
+message MensajePrivado {
+  string remitente = 1;
+  string destinatario = 2;
+  string contenido = 3;
+}
+
+message MensajeGrupo {
+  int32 id_grupo = 1;
+  string remitente = 2;
+  string contenido = 3;
+}
+
+message MensajeCanal {
+  int32 id_canal = 1;
+  string remitente = 2;
+  string contenido = 3;
+}
+
+message NotificacionNuevoGrupo {
+  int32 id_grupo = 1;
+  string nombre_grupo = 2;
+  repeated string miembros = 3;
+  string clave_imagen = 4;
+}
+
+message NotificacionNuevoCanal {
+  int32 id_canal = 1;
+  string nombre_canal = 2;
+  string descripcion = 3;
+  int32 id_creador = 4;
+  string clave_imagen = 5;
+}
+
+message AvisoSistema {
+  string texto = 1;
+}
