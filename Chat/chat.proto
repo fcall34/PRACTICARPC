@@ -5,10 +5,120 @@ service ChatService {
   // Flujo bidireccional en tiempo real (reemplaza al socket TCP persistente)
   rpc ConectarChat (stream EventoCliente) returns (stream EventoServidor);
 
+  // Autenticación y registro (reemplaza mssql en VentanaLogin)
+  rpc IniciarSesion (PeticionLogin) returns (RespuestaLogin);
+  rpc CrearCuenta (PeticionRegistro) returns (RespuestaEstado);
+
+  // Carga inicial y catálogos (reemplaza mssql en MainWindow)
+  rpc ObtenerDatosIniciales (PeticionDatosIniciales) returns (RespuestaDatosIniciales);
+  rpc ObtenerUsuarios (Vacio) returns (ListaUsuariosInfo);
+  rpc ObtenerGruposUsuario (PeticionUsuarioId) returns (RespuestaGrupos);
+
+  // Creación de grupos y canales
+  rpc CrearGrupo (PeticionCrearGrupo) returns (RespuestaCrearGrupo);
+  rpc CrearCanal (PeticionCrearCanal) returns (RespuestaCrearCanal);
+
   // Llamadas puntuales (Unary RPC) para historiales
   rpc ObtenerHistorialPrivado (PeticionHistorialPrivado) returns (RespuestaHistorial);
   rpc ObtenerHistorialGrupo (PeticionHistorialGrupo) returns (RespuestaHistorial);
   rpc ObtenerHistorialCanal (PeticionHistorialCanal) returns (RespuestaHistorial);
+}
+
+message Vacio {}
+
+// ==================== AUTH Y REGISTRO ====================
+message PeticionLogin {
+  string usuario = 1;
+  string contrasena = 2;
+}
+
+message RespuestaLogin {
+  bool exito = 1;
+  int32 id_usuario = 2;
+  string nombre_usuario = 3;
+  string mensaje = 4;
+}
+
+message PeticionRegistro {
+  string usuario = 1;
+  string contrasena = 2;
+  bytes imagen_bytes = 3; // Vacío si el usuario no sube foto (se asigna aleatoria en BD)
+}
+
+message RespuestaEstado {
+  bool exito = 1;
+  string mensaje = 2;
+}
+
+// ==================== DATOS INICIALES ====================
+message PeticionDatosIniciales {
+  int32 id_usuario = 1;
+}
+
+message PeticionUsuarioId {
+  int32 id_usuario = 1;
+}
+
+message UsuarioInfo {
+  int32 id_usuario = 1;
+  string nombre_usuario = 2;
+  string clave_imagen = 3;
+  bytes imagen_bytes = 4;
+}
+
+message GrupoInfo {
+  int32 id_grupo = 1;
+  string nombre_grupo = 2;
+  string imagen = 3;
+}
+
+message CanalInfo {
+  int32 id_canal = 1;
+  string nombre_canal = 2;
+  string descripcion = 3;
+  int32 id_creador = 4;
+  string creador = 5;
+  string imagen = 6;
+}
+
+message RespuestaDatosIniciales {
+  repeated UsuarioInfo usuarios = 1;
+  repeated CanalInfo canales = 2;
+  repeated GrupoInfo grupos = 3;
+}
+
+message ListaUsuariosInfo {
+  repeated UsuarioInfo usuarios = 1;
+}
+
+message RespuestaGrupos {
+  repeated GrupoInfo grupos = 1;
+}
+
+// ==================== CREAR GRUPO Y CANAL ====================
+message PeticionCrearGrupo {
+  string nombre_grupo = 1;
+  int32 id_creador = 2;
+  repeated string miembros = 3;
+}
+
+message RespuestaCrearGrupo {
+  bool exito = 1;
+  int32 id_grupo = 2;
+  repeated GrupoInfo grupos = 3; // Lista actualizada de grupos del usuario
+  string clave_imagen = 4;
+}
+
+message PeticionCrearCanal {
+  string nombre_canal = 1;
+  string descripcion = 2;
+  int32 id_creador = 3;
+}
+
+message RespuestaCrearCanal {
+  bool exito = 1;
+  int32 id_canal = 2;
+  string clave_imagen = 3;
 }
 
 // ==================== MENSAJES DE HISTORIAL ====================

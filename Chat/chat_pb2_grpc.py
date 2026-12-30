@@ -39,6 +39,41 @@ class ChatServiceStub:
                 request_serializer=chat__pb2.EventoCliente.SerializeToString,
                 response_deserializer=chat__pb2.EventoServidor.FromString,
                 _registered_method=True)
+        self.IniciarSesion = channel.unary_unary(
+                '/chat.ChatService/IniciarSesion',
+                request_serializer=chat__pb2.PeticionLogin.SerializeToString,
+                response_deserializer=chat__pb2.RespuestaLogin.FromString,
+                _registered_method=True)
+        self.CrearCuenta = channel.unary_unary(
+                '/chat.ChatService/CrearCuenta',
+                request_serializer=chat__pb2.PeticionRegistro.SerializeToString,
+                response_deserializer=chat__pb2.RespuestaEstado.FromString,
+                _registered_method=True)
+        self.ObtenerDatosIniciales = channel.unary_unary(
+                '/chat.ChatService/ObtenerDatosIniciales',
+                request_serializer=chat__pb2.PeticionDatosIniciales.SerializeToString,
+                response_deserializer=chat__pb2.RespuestaDatosIniciales.FromString,
+                _registered_method=True)
+        self.ObtenerUsuarios = channel.unary_unary(
+                '/chat.ChatService/ObtenerUsuarios',
+                request_serializer=chat__pb2.Vacio.SerializeToString,
+                response_deserializer=chat__pb2.ListaUsuariosInfo.FromString,
+                _registered_method=True)
+        self.ObtenerGruposUsuario = channel.unary_unary(
+                '/chat.ChatService/ObtenerGruposUsuario',
+                request_serializer=chat__pb2.PeticionUsuarioId.SerializeToString,
+                response_deserializer=chat__pb2.RespuestaGrupos.FromString,
+                _registered_method=True)
+        self.CrearGrupo = channel.unary_unary(
+                '/chat.ChatService/CrearGrupo',
+                request_serializer=chat__pb2.PeticionCrearGrupo.SerializeToString,
+                response_deserializer=chat__pb2.RespuestaCrearGrupo.FromString,
+                _registered_method=True)
+        self.CrearCanal = channel.unary_unary(
+                '/chat.ChatService/CrearCanal',
+                request_serializer=chat__pb2.PeticionCrearCanal.SerializeToString,
+                response_deserializer=chat__pb2.RespuestaCrearCanal.FromString,
+                _registered_method=True)
         self.ObtenerHistorialPrivado = channel.unary_unary(
                 '/chat.ChatService/ObtenerHistorialPrivado',
                 request_serializer=chat__pb2.PeticionHistorialPrivado.SerializeToString,
@@ -62,6 +97,51 @@ class ChatServiceServicer:
     def ConectarChat(self, request_iterator, context):
         """Flujo bidireccional en tiempo real (reemplaza al socket TCP persistente)
         """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def IniciarSesion(self, request, context):
+        """Autenticación y registro (reemplaza mssql en VentanaLogin)
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def CrearCuenta(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ObtenerDatosIniciales(self, request, context):
+        """Carga inicial y catálogos (reemplaza mssql en MainWindow)
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ObtenerUsuarios(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ObtenerGruposUsuario(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def CrearGrupo(self, request, context):
+        """Creación de grupos y canales
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def CrearCanal(self, request, context):
+        """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
@@ -92,6 +172,41 @@ def add_ChatServiceServicer_to_server(servicer, server):
                     servicer.ConectarChat,
                     request_deserializer=chat__pb2.EventoCliente.FromString,
                     response_serializer=chat__pb2.EventoServidor.SerializeToString,
+            ),
+            'IniciarSesion': grpc.unary_unary_rpc_method_handler(
+                    servicer.IniciarSesion,
+                    request_deserializer=chat__pb2.PeticionLogin.FromString,
+                    response_serializer=chat__pb2.RespuestaLogin.SerializeToString,
+            ),
+            'CrearCuenta': grpc.unary_unary_rpc_method_handler(
+                    servicer.CrearCuenta,
+                    request_deserializer=chat__pb2.PeticionRegistro.FromString,
+                    response_serializer=chat__pb2.RespuestaEstado.SerializeToString,
+            ),
+            'ObtenerDatosIniciales': grpc.unary_unary_rpc_method_handler(
+                    servicer.ObtenerDatosIniciales,
+                    request_deserializer=chat__pb2.PeticionDatosIniciales.FromString,
+                    response_serializer=chat__pb2.RespuestaDatosIniciales.SerializeToString,
+            ),
+            'ObtenerUsuarios': grpc.unary_unary_rpc_method_handler(
+                    servicer.ObtenerUsuarios,
+                    request_deserializer=chat__pb2.Vacio.FromString,
+                    response_serializer=chat__pb2.ListaUsuariosInfo.SerializeToString,
+            ),
+            'ObtenerGruposUsuario': grpc.unary_unary_rpc_method_handler(
+                    servicer.ObtenerGruposUsuario,
+                    request_deserializer=chat__pb2.PeticionUsuarioId.FromString,
+                    response_serializer=chat__pb2.RespuestaGrupos.SerializeToString,
+            ),
+            'CrearGrupo': grpc.unary_unary_rpc_method_handler(
+                    servicer.CrearGrupo,
+                    request_deserializer=chat__pb2.PeticionCrearGrupo.FromString,
+                    response_serializer=chat__pb2.RespuestaCrearGrupo.SerializeToString,
+            ),
+            'CrearCanal': grpc.unary_unary_rpc_method_handler(
+                    servicer.CrearCanal,
+                    request_deserializer=chat__pb2.PeticionCrearCanal.FromString,
+                    response_serializer=chat__pb2.RespuestaCrearCanal.SerializeToString,
             ),
             'ObtenerHistorialPrivado': grpc.unary_unary_rpc_method_handler(
                     servicer.ObtenerHistorialPrivado,
@@ -136,6 +251,195 @@ class ChatService:
             '/chat.ChatService/ConectarChat',
             chat__pb2.EventoCliente.SerializeToString,
             chat__pb2.EventoServidor.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def IniciarSesion(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/chat.ChatService/IniciarSesion',
+            chat__pb2.PeticionLogin.SerializeToString,
+            chat__pb2.RespuestaLogin.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def CrearCuenta(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/chat.ChatService/CrearCuenta',
+            chat__pb2.PeticionRegistro.SerializeToString,
+            chat__pb2.RespuestaEstado.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ObtenerDatosIniciales(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/chat.ChatService/ObtenerDatosIniciales',
+            chat__pb2.PeticionDatosIniciales.SerializeToString,
+            chat__pb2.RespuestaDatosIniciales.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ObtenerUsuarios(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/chat.ChatService/ObtenerUsuarios',
+            chat__pb2.Vacio.SerializeToString,
+            chat__pb2.ListaUsuariosInfo.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ObtenerGruposUsuario(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/chat.ChatService/ObtenerGruposUsuario',
+            chat__pb2.PeticionUsuarioId.SerializeToString,
+            chat__pb2.RespuestaGrupos.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def CrearGrupo(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/chat.ChatService/CrearGrupo',
+            chat__pb2.PeticionCrearGrupo.SerializeToString,
+            chat__pb2.RespuestaCrearGrupo.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def CrearCanal(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/chat.ChatService/CrearCanal',
+            chat__pb2.PeticionCrearCanal.SerializeToString,
+            chat__pb2.RespuestaCrearCanal.FromString,
             options,
             channel_credentials,
             insecure,

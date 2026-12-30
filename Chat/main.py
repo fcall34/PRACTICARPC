@@ -1,10 +1,12 @@
 import sys
+import grpc
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, Qt
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox, QWidget
 
+import chat_pb2
+import chat_pb2_grpc
 from cliente import MainWindow
-from dbs import mssql
 from uis.iniciarSesion_ui import Ui_Form
 
 
@@ -57,30 +59,62 @@ class VentanaLogin(QWidget, Ui_Form):
         escalado.save(buffer, "PNG")
         return bytes(ba)
 
+    def _obtener_stub(self, ip: str, puerto: str):
+        canal = grpc.insecure_channel(f"{ip}:{puerto}")
+        stub = chat_pb2_grpc.ChatServiceStub(canal)
+        return canal, stub
+
     def crear_cuenta(self):
         usuario = self.lineEdit.text().strip()
         contrasena = self.lineEdit_2.text().strip()
+        ip = self.lineEdit_3.text().strip()
+        puerto = self.lineEdit_4.text().strip()
 
-        if not usuario or not contrasena:
+        if not all([usuario, contrasena, ip, puerto]):
             QMessageBox.warning(
-                self, "Datos incompletos", "Ingresa un usuario y contraseña."
+                self,
+                "Datos incompletos",
+                "Llena usuario, contraseña, IP y puerto para registrarte.",
+            )
+            return
+
+        if not puerto.isdigit():
+            QMessageBox.warning(
+                self, "Puerto inválido", "El puerto debe ser un número."
             )
             return
 
         imagen_bytes = self._pedir_foto_perfil()
 
         try:
-            if mssql.crear_usuario(usuario, contrasena, imagen_bytes):
+            with grpc.insecure_channel(f"{ip}:{puerto}") as canal:
+                stub = chat_pb2_grpc.ChatServiceStub(canal)
+                peticion = chat_pb2.PeticionRegistro(
+                    usuario=usuario,
+                    contrasena=contrasena,
+                    imagen_bytes=imagen_bytes or b"",
+                )
+                respuesta = stub.CrearCuenta(peticion, timeout=5)
+
+            if respuesta.exito:
                 QMessageBox.information(
                     self, "Registro exitoso", f"Usuario '{usuario}' creado."
                 )
             else:
                 QMessageBox.warning(
-                    self, "Duplicado", "Ese nombre de usuario ya existe."
+                    self,
+                    "No se pudo registrar",
+                    respuesta.mensaje or "Ese nombre de usuario ya existe.",
                 )
+        except grpc.RpcError as e:
+            QMessageBox.critical(
+                self,
+                "Error de conexión",
+                f"No se pudo conectar al servidor {ip}:{puerto}:\n{e.details()}",
+            )
         except Exception as e:
             QMessageBox.critical(
-                self, "Error de BD", f"No se pudo crear la cuenta:\n{e}"
+                self, "Error", f"No se pudo crear la cuenta:\n{e}"
             )
 
     def iniciar_sesion(self):
@@ -104,31 +138,36 @@ class VentanaLogin(QWidget, Ui_Form):
             return
 
         try:
-            datos_usuario = mssql.autenticar_usuario(usuario, contrasena)
-            if not datos_usuario:
+            with grpc.insecure_channel(f"{ip}:{puerto}") as canal:
+                stub = chat_pb2_grpc.ChatServiceStub(canal)
+                peticion = chat_pb2.PeticionLogin(
+                    usuario=usuario,
+                    contrasena=contrasena,
+                )
+                respuesta = stub.IniciarSesion(peticion, timeout=5)
+
+            if not respuesta.exito:
                 QMessageBox.warning(
                     self,
                     "Acceso denegado",
-                    "Usuario o contraseña incorrectos.",
+                    respuesta.mensaje or "Usuario o contraseña incorrectos.",
                 )
                 return
 
-            id_usuario, nombre_usuario = datos_usuario
-
             self.ventana_principal = MainWindow(
-                user_id=id_usuario,
-                user_name=nombre_usuario,
+                user_id=respuesta.id_usuario,
+                user_name=respuesta.nombre_usuario,
                 host=ip,
                 port=int(puerto),
             )
             self.ventana_principal.show()
             self.close()
 
-        except ConnectionRefusedError:
+        except grpc.RpcError as e:
             QMessageBox.critical(
                 self,
-                "Servidor apagado",
-                f"No se pudo conectar a {ip}:{puerto}.",
+                "Servidor no disponible",
+                f"No se pudo conectar a {ip}:{puerto}:\n{e.details()}",
             )
         except Exception as e:
             QMessageBox.critical(self, "Error", f"Ocurrió un problema:\n{e}")

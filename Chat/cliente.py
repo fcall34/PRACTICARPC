@@ -1,7 +1,5 @@
 import html
 import json
-import re
-import socket
 import sys
 from pathlib import Path
 
@@ -13,7 +11,6 @@ import chat_pb2_grpc
 from PySide6.QtCore import QModelIndex, QSize, Qt, QThread, Signal
 from PySide6.QtGui import QIcon, QPixmap, QStandardItem, QStandardItemModel, QTextCursor
 from PySide6.QtWidgets import (
-    QApplication,
     QDialog,
     QListWidgetItem,
     QMainWindow,
@@ -21,7 +18,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from dbs import mssql
 from uis.conectar_ui import *
 from uis.iniciarSesion_ui import *
 from uis.principal_ui import *
@@ -34,7 +30,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 IMAGES_DIR = BASE_DIR / "images"
 
 
-class WorkerBD(QThread):
+class WorkerGrpc(QThread):
     finished_ok = Signal(object)
     finished_err = Signal(str)
 
@@ -53,7 +49,7 @@ class WorkerBD(QThread):
 
 
 class ThreadGrpc(QThread):
-    signal_evento = Signal(object)   # Emite objetos chat_pb2.EventoServidor
+    signal_evento = Signal(object)  # Emite objetos chat_pb2.EventoServidor
     signal_error = Signal(str)
 
     def __init__(self, host, port, user_id, name, parent=None):
@@ -64,7 +60,7 @@ class ThreadGrpc(QThread):
         self.loop = None
         self.cola_salida = None
         self._stop_event = None
-        self.conectado = False 
+        self.conectado = False
 
     def enviar_evento(self, evento: chat_pb2.EventoCliente):
         """Seguro para llamarse desde el hilo principal de PySide6."""
@@ -74,7 +70,6 @@ class ThreadGrpc(QThread):
     def run(self):
         asyncio.run(self._ejecutar())
 
-    
     async def _ejecutar(self):
         self.loop = asyncio.get_running_loop()
         self.cola_salida = asyncio.Queue()
@@ -123,7 +118,7 @@ class VentanaLogin(QWidget, Ui_Form):
         self.bton_crear.clicked.connect(self.crear_cuenta)
 
     def _run_worker(self, fn, on_ok, on_err, *args, **kwargs):
-        worker = WorkerBD(fn, *args, parent=self, **kwargs)
+        worker = WorkerGrpc(fn, *args, parent=self, **kwargs)
         self._workers.append(worker)
 
         def _cleanup():
@@ -139,20 +134,42 @@ class VentanaLogin(QWidget, Ui_Form):
     def crear_cuenta(self):
         usuario = self.lineEdit.text().strip()
         contrasena = self.lineEdit_2.text().strip()
+        host = self.lineEdit_3.text().strip()
+        port = self.lineEdit_4.text().strip()
 
-        if not usuario or not contrasena:
+        if not all([usuario, contrasena, host, port]):
             QMessageBox.warning(
-                self, "Campos vacíos", "Ingresa un usuario y una contraseña."
+                self,
+                "Campos vacíos",
+                "Completa usuario, contraseña, IP y puerto para registrarte.",
+            )
+            return
+
+        if not port.isdigit():
+            QMessageBox.warning(
+                self, "Puerto inválido", "El puerto debe ser un número."
             )
             return
 
         self.bton_crear.setEnabled(False)
         self.bton_login.setEnabled(False)
 
-        def _on_ok(creado):
+        def _llamar_registro():
+            with grpc.insecure_channel(f"{host}:{port}") as canal:
+                stub = chat_pb2_grpc.ChatServiceStub(canal)
+                return stub.CrearCuenta(
+                    chat_pb2.PeticionRegistro(
+                        usuario=usuario,
+                        contrasena=contrasena,
+                        imagen_bytes=b"",
+                    ),
+                    timeout=5,
+                )
+
+        def _on_ok(respuesta):
             self.bton_crear.setEnabled(True)
             self.bton_login.setEnabled(True)
-            if creado:
+            if respuesta.exito:
                 QMessageBox.information(
                     self,
                     "Cuenta creada",
@@ -162,7 +179,7 @@ class VentanaLogin(QWidget, Ui_Form):
                 QMessageBox.warning(
                     self,
                     "Usuario existente",
-                    "Ese nombre de usuario ya está registrado.",
+                    respuesta.mensaje or "Ese nombre de usuario ya está registrado.",
                 )
 
         def _on_err(err):
@@ -170,11 +187,11 @@ class VentanaLogin(QWidget, Ui_Form):
             self.bton_login.setEnabled(True)
             QMessageBox.critical(
                 self,
-                "Error de base de datos",
-                f"No se pudo crear la cuenta:\n{err}",
+                "Error de conexión",
+                f"No se pudo conectar al servidor:\n{err}",
             )
 
-        self._run_worker(mssql.crear_usuario, _on_ok, _on_err, usuario, contrasena)
+        self._run_worker(_llamar_registro, _on_ok, _on_err)
 
     def iniciar_sesion(self):
         usuario = self.lineEdit.text().strip()
@@ -199,21 +216,31 @@ class VentanaLogin(QWidget, Ui_Form):
         self.bton_login.setEnabled(False)
         self.bton_crear.setEnabled(False)
 
-        def _on_ok(datos_usuario):
+        def _llamar_login():
+            with grpc.insecure_channel(f"{host}:{port}") as canal:
+                stub = chat_pb2_grpc.ChatServiceStub(canal)
+                return stub.IniciarSesion(
+                    chat_pb2.PeticionLogin(
+                        usuario=usuario,
+                        contrasena=contrasena,
+                    ),
+                    timeout=5,
+                )
+
+        def _on_ok(respuesta):
             self.bton_login.setEnabled(True)
             self.bton_crear.setEnabled(True)
-            if not datos_usuario:
+            if not respuesta.exito:
                 QMessageBox.warning(
                     self,
                     "Acceso denegado",
-                    "Usuario o contraseña incorrectos.",
+                    respuesta.mensaje or "Usuario o contraseña incorrectos.",
                 )
                 return
 
-            id_usuario, nombre_usuario = datos_usuario
             self.ventana_principal = MainWindow(
-                user_id=id_usuario,
-                user_name=nombre_usuario,
+                user_id=respuesta.id_usuario,
+                user_name=respuesta.nombre_usuario,
                 host=host,
                 port=int(port),
             )
@@ -227,9 +254,7 @@ class VentanaLogin(QWidget, Ui_Form):
                 self, "Error", f"Ocurrió un error al iniciar sesión:\n{err}"
             )
 
-        self._run_worker(
-            mssql.autenticar_usuario, _on_ok, _on_err, usuario, contrasena
-        )
+        self._run_worker(_llamar_login, _on_ok, _on_err)
 
 
 class MainWindow(QMainWindow, Ui_Messenger):
@@ -315,7 +340,7 @@ class MainWindow(QMainWindow, Ui_Messenger):
             self.conectar_servidor(host, port, user_id, user_name)
 
     def _run_worker(self, fn, on_ok, on_err=None, *args, **kwargs):
-        worker = WorkerBD(fn, *args, parent=self, **kwargs)
+        worker = WorkerGrpc(fn, *args, parent=self, **kwargs)
         self._workers.append(worker)
 
         def _cleanup():
@@ -327,20 +352,61 @@ class MainWindow(QMainWindow, Ui_Messenger):
         if on_err:
             worker.finished_err.connect(on_err)
         else:
-            worker.finished_err.connect(lambda err: print(f"Error en hilo BD: {err}"))
+            worker.finished_err.connect(lambda err: print(f"Error en hilo gRPC: {err}"))
         worker.finished.connect(_cleanup)
         worker.start()
 
+    def _stub_call(self, fn):
+        """Ejecuta una llamada Unary gRPC usando el host:port actual."""
+        with grpc.insecure_channel(self.coneccion.target) as canal:
+            stub = chat_pb2_grpc.ChatServiceStub(canal)
+            return fn(stub)
+
     def _consultar_datos_iniciales(self, uid):
-        usuarios_info = mssql.obtener_usuarios_con_imagen()
-        canales = mssql.obtener_canales()
-        grupos = mssql.obtener_grupos_usuario(uid) if uid is not None else []
+        if not self.coneccion:
+            return [], [], []
+
+        resp = self._stub_call(
+            lambda stub: stub.ObtenerDatosIniciales(
+                chat_pb2.PeticionDatosIniciales(
+                    id_usuario=int(uid) if uid is not None else 0
+                ),
+                timeout=5,
+            )
+        )
+        usuarios_info = [
+            {
+                "id_usuario": u.id_usuario,
+                "nombre_usuario": u.nombre_usuario,
+                "imagen": u.clave_imagen or None,
+                "imagen_bytes": bytes(u.imagen_bytes) if u.imagen_bytes else None,
+            }
+            for u in resp.usuarios
+        ]
+        canales = [
+            {
+                "id_canal": c.id_canal,
+                "nombre_canal": c.nombre_canal,
+                "descripcion": c.descripcion,
+                "id_creador": c.id_creador,
+                "creador": c.creador,
+                "imagen": c.imagen or None,
+            }
+            for c in resp.canales
+        ]
+        grupos = [
+            {
+                "id_grupo": g.id_grupo,
+                "nombre_grupo": g.nombre_grupo,
+                "imagen": g.imagen or None,
+            }
+            for g in resp.grupos
+        ]
         return usuarios_info, canales, grupos
 
     def conectar_servidor(self, host, port, user_id, user_name):
         self.user_id = user_id
         self.user_name = user_name
-        self.cargar_usuarios_bd()
 
         if self.coneccion:
             self.coneccion.stop()
@@ -351,6 +417,10 @@ class MainWindow(QMainWindow, Ui_Messenger):
             lambda err: self.agregar_aviso_sistema(f"[Error gRPC: {err}]")
         )
         self.coneccion.start()
+
+        # Se llama después de crear self.coneccion para que self.coneccion.target exista
+        self.cargar_usuarios_bd()
+
         self.setWindowTitle(f"Messenger - Conectado ({user_name})")
         if hasattr(self, "lblUserConectado"):
             self.lblUserConectado.setText(f"Usuario: {user_name}")
@@ -373,7 +443,7 @@ class MainWindow(QMainWindow, Ui_Messenger):
         self._run_worker(
             self._consultar_datos_iniciales,
             _aplicar,
-            lambda err: print(f"Error al cargar datos de BD: {err}"),
+            lambda err: print(f"Error al cargar datos por gRPC: {err}"),
             self.user_id,
         )
 
@@ -410,14 +480,12 @@ class MainWindow(QMainWindow, Ui_Messenger):
         self._cache_imagenes[clave] = pixmap
         return pixmap
 
-
     def _pedir_historial_grpc(self, tipo: str, **kwargs):
         if not self.coneccion:
             return
 
         def _consultar():
-            with grpc.insecure_channel(self.coneccion.target) as canal:
-                stub = chat_pb2_grpc.ChatServiceStub(canal)
+            def _call(stub):
                 if tipo == "privado":
                     return stub.ObtenerHistorialPrivado(
                         chat_pb2.PeticionHistorialPrivado(
@@ -439,6 +507,8 @@ class MainWindow(QMainWindow, Ui_Messenger):
                         )
                     )
 
+            return self._stub_call(_call)
+
         def _on_ok(respuesta):
             # Validar que el usuario siga en el mismo chat
             if tipo == "privado" and self.usuario_activo != kwargs["usuario"]:
@@ -455,20 +525,22 @@ class MainWindow(QMainWindow, Ui_Messenger):
 
             for m in respuesta.mensajes:
                 es_mio = m.remitente.strip().lower() == self.user_name.strip().lower()
-                self.agregar_burbuja(m.remitente, m.contenido, es_mio=es_mio, fecha=m.fecha_envio)
+                self.agregar_burbuja(
+                    m.remitente, m.contenido, es_mio=es_mio, fecha=m.fecha_envio
+                )
 
         def _on_err(err):
             self.agregar_aviso_sistema(f"[Error al obtener historial: {err}]")
 
         self._run_worker(_consultar, _on_ok, _on_err)
 
-    def _obtener_icono_imagen(self, clave_imagen: str | None) -> QIcon:
+    def _obtener_icono_imagen(self, clave_imagen) -> QIcon:
         pixmap = self._obtener_pixmap_imagen(clave_imagen)
         if not pixmap:
             return QIcon()
         return QIcon(pixmap)
 
-    def _actualizar_avatar_chat(self, clave_imagen: str | None = None):
+    def _actualizar_avatar_chat(self, clave_imagen=None):
         if not hasattr(self, "lblAvatarChat"):
             return
 
@@ -579,11 +651,28 @@ class MainWindow(QMainWindow, Ui_Messenger):
         self.actualizar_indicador_chat()
 
     def _crear_grupo_y_consultar(self, nombre_grupo, uid, miembros):
-        id_grupo = mssql.crear_grupo_bd(nombre_grupo, uid, miembros)
-        if not id_grupo:
+        resp = self._stub_call(
+            lambda stub: stub.CrearGrupo(
+                chat_pb2.PeticionCrearGrupo(
+                    nombre_grupo=nombre_grupo,
+                    id_creador=int(uid),
+                    miembros=miembros,
+                ),
+                timeout=5,
+            )
+        )
+        if not resp.exito:
             return None, []
-        grupos = mssql.obtener_grupos_usuario(uid) if uid is not None else []
-        return id_grupo, grupos
+
+        grupos = [
+            {
+                "id_grupo": g.id_grupo,
+                "nombre_grupo": g.nombre_grupo,
+                "imagen": g.imagen or None,
+            }
+            for g in resp.grupos
+        ]
+        return resp.id_grupo, grupos
 
     def confirmar_crear_grupo(self):
         nombre_grupo = self.txtNombreGrupo.text().strip()
@@ -852,7 +941,6 @@ class MainWindow(QMainWindow, Ui_Messenger):
         self.txtSend.setFocus()
 
         if usuario == "Global":
-            # Sigue funcionando en memoria local, sin gRPC
             self.mostrar_global()
         elif self.categoria_actual == "chats" and self.coneccion and self.coneccion.conectado:
             self.txtMsgs.clear()
@@ -869,7 +957,9 @@ class MainWindow(QMainWindow, Ui_Messenger):
 
         if self.categoria_actual == "grupos":
             if not self.grupo_activo_id:
-                self.agregar_aviso_sistema("Selecciona o crea un grupo antes de enviar un mensaje.")
+                self.agregar_aviso_sistema(
+                    "Selecciona o crea un grupo antes de enviar un mensaje."
+                )
                 return
             self.coneccion.enviar_evento(
                 chat_pb2.EventoCliente(
@@ -883,10 +973,16 @@ class MainWindow(QMainWindow, Ui_Messenger):
 
         elif self.categoria_actual == "canal":
             if not self.canal_activo_id:
-                self.agregar_aviso_sistema("Selecciona o crea un canal antes de enviar un mensaje.")
+                self.agregar_aviso_sistema(
+                    "Selecciona o crea un canal antes de enviar un mensaje."
+                )
                 return
-            if self.canal_creador_id is not None and str(self.canal_creador_id) != str(self.user_id):
-                self.agregar_aviso_sistema("Solo el creador puede enviar mensajes en este canal.")
+            if self.canal_creador_id is not None and str(self.canal_creador_id) != str(
+                self.user_id
+            ):
+                self.agregar_aviso_sistema(
+                    "Solo el creador puede enviar mensajes en este canal."
+                )
                 return
             self.coneccion.enviar_evento(
                 chat_pb2.EventoCliente(
@@ -954,7 +1050,22 @@ class MainWindow(QMainWindow, Ui_Messenger):
             self.usuarios_conectados = list(evento.lista_usuarios.usuarios)
             self.refrescar_lista_actual()
             self.actualizar_indicador_chat()
-            self._run_worker(mssql.obtener_usuarios_con_imagen, self._aplicar_usuarios_bd)
+
+            def _pedir_usuarios():
+                resp = self._stub_call(
+                    lambda stub: stub.ObtenerUsuarios(chat_pb2.Vacio(), timeout=5)
+                )
+                return [
+                    {
+                        "id_usuario": u.id_usuario,
+                        "nombre_usuario": u.nombre_usuario,
+                        "imagen": u.clave_imagen or None,
+                        "imagen_bytes": bytes(u.imagen_bytes) if u.imagen_bytes else None,
+                    }
+                    for u in resp.usuarios
+                ]
+
+            self._run_worker(_pedir_usuarios, self._aplicar_usuarios_bd)
 
         elif tipo == "sesion_duplicada" and evento.sesion_duplicada:
             if self.coneccion:
@@ -1003,11 +1114,29 @@ class MainWindow(QMainWindow, Ui_Messenger):
 
         elif tipo == "nuevo_grupo":
             if self.user_id is not None:
+
+                def _pedir_grupos():
+                    resp = self._stub_call(
+                        lambda stub: stub.ObtenerGruposUsuario(
+                            chat_pb2.PeticionUsuarioId(id_usuario=int(self.user_id)),
+                            timeout=5,
+                        )
+                    )
+                    return [
+                        {
+                            "id_grupo": g.id_grupo,
+                            "nombre_grupo": g.nombre_grupo,
+                            "imagen": g.imagen or None,
+                        }
+                        for g in resp.grupos
+                    ]
+
                 def _on_grupos(grupos):
                     self.grupos_disponibles = grupos
                     if self.categoria_actual == "grupos":
                         self.refrescar_lista_actual()
-                self._run_worker(mssql.obtener_grupos_usuario, _on_grupos, None, self.user_id)
+
+                self._run_worker(_pedir_grupos, _on_grupos)
 
         elif tipo == "nuevo_canal":
             nc = evento.nuevo_canal
@@ -1019,7 +1148,10 @@ class MainWindow(QMainWindow, Ui_Messenger):
                 "creador": "",
                 "imagen": nc.clave_imagen or None,
             }
-            if self._agregar_canal_local(canal_dict) and self.categoria_actual == "canal":
+            if (
+                self._agregar_canal_local(canal_dict)
+                and self.categoria_actual == "canal"
+            ):
                 self.refrescar_lista_actual()
 
         elif tipo == "aviso":
@@ -1283,19 +1415,19 @@ class MainWindow(QMainWindow, Ui_Messenger):
         return True
 
     def _crear_canal_y_consultar(self, nombre_canal, descripcion_canal, uid):
-        id_canal = mssql.crear_canal_bd(
-            nombre_canal=nombre_canal,
-            descripcion=descripcion_canal,
-            id_creador=uid,
+        resp = self._stub_call(
+            lambda stub: stub.CrearCanal(
+                chat_pb2.PeticionCrearCanal(
+                    nombre_canal=nombre_canal,
+                    descripcion=descripcion_canal,
+                    id_creador=int(uid),
+                ),
+                timeout=5,
+            )
         )
-        if not id_canal:
+        if not resp.exito:
             return None, None
-        canales_bd = mssql.obtener_canales()
-        canal_bd = next(
-            (c for c in canales_bd if int(c["id_canal"]) == int(id_canal)), None
-        )
-        clave_img = canal_bd.get("imagen") if canal_bd else None
-        return id_canal, clave_img
+        return resp.id_canal, (resp.clave_imagen or None)
 
     def confirmar_crear_canal(self):
         nombre_canal = self.txtNombreCanal.text().strip()
@@ -1309,7 +1441,9 @@ class MainWindow(QMainWindow, Ui_Messenger):
 
         if self.user_id is None:
             QMessageBox.warning(
-                self, "Sesión no válida", "No se detectó tu usuario para crear el canal."
+                self,
+                "Sesión no válida",
+                "No se detectó tu usuario para crear el canal.",
             )
             return
 
@@ -1372,7 +1506,7 @@ class MainWindow(QMainWindow, Ui_Messenger):
         def _on_err(err):
             self.btnGuardarCanal.setEnabled(True)
             QMessageBox.critical(
-                self, "Error al crear canal", f"Ocurrió un error en BD:\n{err}"
+                self, "Error al crear canal", f"Ocurrió un error al crear el canal:\n{err}"
             )
 
         self._run_worker(
@@ -1411,10 +1545,6 @@ class MainWindow(QMainWindow, Ui_Messenger):
         self.ventana_login = VentanaLogin()
         self.ventana_login.show()
         self.close()
-
-
-
-        
 
 
 class MiDialogo(QDialog, Ui_Dialog):

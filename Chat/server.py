@@ -4,10 +4,17 @@ import chat_pb2
 import chat_pb2_grpc
 
 from dbs.mssql import (
+    autenticar_usuario,
+    crear_canal_bd,
+    crear_grupo_bd,
+    crear_usuario,
     guardar_mensaje_canal,
     guardar_mensaje_grupo,
     guardarMensajeUnoAUno,
+    obtener_canales,
+    obtener_grupos_usuario,
     obtener_miembros_grupo,
+    obtener_usuarios_con_imagen,
     recuperar_historial_canal,
     recuperar_historial_grupo,
     recuperarHistorialUnoAUno,
@@ -161,6 +168,155 @@ class ChatServicer(chat_pb2_grpc.ChatServiceServicer):
             self.clientes.pop(clave_user, None)
             print(f"[-] Desconectado: {user_name}")
             await self._broadcast_usuarios()
+
+    # ==================== AUTH Y REGISTRO ====================
+    async def IniciarSesion(self, request, context):
+        datos = await asyncio.to_thread(
+            autenticar_usuario, request.usuario, request.contrasena
+        )
+        if not datos:
+            return chat_pb2.RespuestaLogin(
+                exito=False,
+                mensaje="Usuario o contraseña incorrectos.",
+            )
+        id_usuario, nombre_usuario = datos
+        return chat_pb2.RespuestaLogin(
+            exito=True,
+            id_usuario=int(id_usuario),
+            nombre_usuario=nombre_usuario,
+        )
+
+    async def CrearCuenta(self, request, context):
+        imagen_bytes = request.imagen_bytes if request.imagen_bytes else None
+        ok = await asyncio.to_thread(
+            crear_usuario, request.usuario, request.contrasena, imagen_bytes
+        )
+        if not ok:
+            return chat_pb2.RespuestaEstado(
+                exito=False,
+                mensaje="Ese nombre de usuario ya existe.",
+            )
+        return chat_pb2.RespuestaEstado(
+            exito=True,
+            mensaje="Usuario creado correctamente.",
+        )
+
+    # ==================== DATOS INICIALES Y CATÁLOGOS ====================
+    async def ObtenerDatosIniciales(self, request, context):
+        uid = request.id_usuario if request.id_usuario else None
+        usuarios_info, canales, grupos = await asyncio.gather(
+            asyncio.to_thread(obtener_usuarios_con_imagen),
+            asyncio.to_thread(obtener_canales),
+            asyncio.to_thread(obtener_grupos_usuario, uid)
+            if uid is not None
+            else asyncio.sleep(0, result=[]),
+        )
+        return chat_pb2.RespuestaDatosIniciales(
+            usuarios=[
+                chat_pb2.UsuarioInfo(
+                    id_usuario=int(u["id_usuario"]),
+                    nombre_usuario=u["nombre_usuario"],
+                    clave_imagen=u.get("imagen") or "",
+                    imagen_bytes=u.get("imagen_bytes") or b"",
+                )
+                for u in usuarios_info
+            ],
+            canales=[
+                chat_pb2.CanalInfo(
+                    id_canal=int(c["id_canal"]),
+                    nombre_canal=c["nombre_canal"],
+                    descripcion=c.get("descripcion") or "",
+                    id_creador=int(c["id_creador"]) if c.get("id_creador") is not None else 0,
+                    creador=c.get("creador") or "",
+                    imagen=c.get("imagen") or "",
+                )
+                for c in canales
+            ],
+            grupos=[
+                chat_pb2.GrupoInfo(
+                    id_grupo=int(g["id_grupo"]),
+                    nombre_grupo=g["nombre_grupo"],
+                    imagen=g.get("imagen") or "",
+                )
+                for g in grupos
+            ],
+        )
+
+    async def ObtenerUsuarios(self, request, context):
+        usuarios_info = await asyncio.to_thread(obtener_usuarios_con_imagen)
+        return chat_pb2.ListaUsuariosInfo(
+            usuarios=[
+                chat_pb2.UsuarioInfo(
+                    id_usuario=int(u["id_usuario"]),
+                    nombre_usuario=u["nombre_usuario"],
+                    clave_imagen=u.get("imagen") or "",
+                    imagen_bytes=u.get("imagen_bytes") or b"",
+                )
+                for u in usuarios_info
+            ]
+        )
+
+    async def ObtenerGruposUsuario(self, request, context):
+        grupos = await asyncio.to_thread(obtener_grupos_usuario, request.id_usuario)
+        return chat_pb2.RespuestaGrupos(
+            grupos=[
+                chat_pb2.GrupoInfo(
+                    id_grupo=int(g["id_grupo"]),
+                    nombre_grupo=g["nombre_grupo"],
+                    imagen=g.get("imagen") or "",
+                )
+                for g in grupos
+            ]
+        )
+
+    # ==================== CREAR GRUPO Y CANAL ====================
+    async def CrearGrupo(self, request, context):
+        id_grupo = await asyncio.to_thread(
+            crear_grupo_bd,
+            request.nombre_grupo,
+            request.id_creador,
+            list(request.miembros),
+        )
+        if not id_grupo:
+            return chat_pb2.RespuestaCrearGrupo(exito=False)
+
+        grupos = await asyncio.to_thread(obtener_grupos_usuario, request.id_creador)
+        grupo_creado = next(
+            (g for g in grupos if int(g["id_grupo"]) == int(id_grupo)), None
+        )
+        return chat_pb2.RespuestaCrearGrupo(
+            exito=True,
+            id_grupo=int(id_grupo),
+            grupos=[
+                chat_pb2.GrupoInfo(
+                    id_grupo=int(g["id_grupo"]),
+                    nombre_grupo=g["nombre_grupo"],
+                    imagen=g.get("imagen") or "",
+                )
+                for g in grupos
+            ],
+            clave_imagen=(grupo_creado.get("imagen") or "") if grupo_creado else "",
+        )
+
+    async def CrearCanal(self, request, context):
+        id_canal = await asyncio.to_thread(
+            crear_canal_bd,
+            nombre_canal=request.nombre_canal,
+            descripcion=request.descripcion,
+            id_creador=request.id_creador,
+        )
+        if not id_canal:
+            return chat_pb2.RespuestaCrearCanal(exito=False)
+
+        canales = await asyncio.to_thread(obtener_canales)
+        canal_creado = next(
+            (c for c in canales if int(c["id_canal"]) == int(id_canal)), None
+        )
+        return chat_pb2.RespuestaCrearCanal(
+            exito=True,
+            id_canal=int(id_canal),
+            clave_imagen=(canal_creado.get("imagen") or "") if canal_creado else "",
+        )
 
     # ==================== HISTORIALES (UNARY RPC) ====================
     async def ObtenerHistorialPrivado(self, request, context):
