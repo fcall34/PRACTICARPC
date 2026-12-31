@@ -1,25 +1,35 @@
-MENSAJERIA INSTANTAENA CON GRPC
+# Mensajería Instantánea con gRPC
 
-FAVOR DE INSTALAR 
+Guía de instalación y ejecución para el **cliente** 
+## Instalación
 
-##WINDOWS: 
+### Windows
+```powershell
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+```
 
-pip intall requirements.txt
-
-##LINUX/MACOS
-
-Crear venv
-
+### Linux / macOS
+```bash
 python3 -m venv .venv
-
 source .venv/bin/activate
+python3 -m pip install -r requirements.txt
+```
 
-pip intall -r requirements.txt
+## Ejecutar la vista (`main.py`)
 
-Para salir del entorno virtual:
+### Windows
+```powershell
+python main.py
+```
 
+### Linux / macOS
+```bash
+python3 main.py
+```
+
+## Salir del entorno virtual
+```bash
 deactivate
-
-Obtener archivos para grpc: 
-
-python -m grpc_tools.protoc -I. --python_out=. --grpc_python_out=. chat.proto
+```

@@ -8,6 +8,8 @@ import grpc
 import chat_pb2
 import chat_pb2_grpc
 
+
+from PySide6.QtGui import QColor 
 from PySide6.QtCore import QModelIndex, QSize, Qt, QThread, Signal
 from PySide6.QtGui import QIcon, QPixmap, QStandardItem, QStandardItemModel, QTextCursor
 from PySide6.QtWidgets import (
@@ -799,7 +801,7 @@ class MainWindow(QMainWindow, Ui_Messenger):
                     nombre_g = str(usuario["nombre_grupo"]).strip()
                     if not nombre_g:
                         continue
-                    item = QStandardItem(f"👥 {nombre_g}")
+                    item = QStandardItem(f"[G] {nombre_g}")
                     item.setIcon(self._obtener_icono_imagen(usuario.get("imagen")))
                     item.setEditable(False)
                     item.setData(usuario, Qt.ItemDataRole.UserRole)
@@ -808,7 +810,7 @@ class MainWindow(QMainWindow, Ui_Messenger):
                     nombre_c = str(usuario["nombre_canal"]).strip()
                     if not nombre_c:
                         continue
-                    item = QStandardItem(f"📢 {nombre_c}")
+                    item = QStandardItem(f"# {nombre_c}")
                     item.setIcon(self._obtener_icono_imagen(usuario.get("imagen")))
                     item.setEditable(False)
                     item.setData(usuario, Qt.ItemDataRole.UserRole)
@@ -819,26 +821,29 @@ class MainWindow(QMainWindow, Ui_Messenger):
             if not usuario_str:
                 continue
 
+            color_texto = None
             if es_chat:
                 if usuario_str == "Global":
-                    texto_visible = "🌐 Global"
+                    texto_visible = "@ Global"
                 elif usuario_str.lower() == mi_usuario_lower:
-                    icono = (
-                        "🟢"
-                        if (connected or usuario_str.lower() in conectados_lower)
-                        else "⚪"
-                    )
-                    texto_visible = f"{icono} {usuario_str} (tú)"
+                    en_linea = connected or usuario_str.lower() in conectados_lower
+                    simbolo = "●" if en_linea else "○"
+                    color_texto = QColor("#22c55e") if en_linea else QColor("#a1a1aa")
+                    texto_visible = f"{simbolo} {usuario_str} (tú)"
                 elif usuario_str.lower() in conectados_lower:
-                    texto_visible = f"🟢 {usuario_str}"
+                    color_texto = QColor("#22c55e")
+                    texto_visible = f"● {usuario_str}"
                 else:
-                    texto_visible = f"⚪ {usuario_str}"
+                    color_texto = QColor("#a1a1aa")
+                    texto_visible = f"○ {usuario_str}"
             else:
                 texto_visible = usuario_str
 
             item = QStandardItem(texto_visible)
             item.setEditable(False)
             item.setData(usuario_str, Qt.ItemDataRole.UserRole)
+            if color_texto:
+                item.setForeground(color_texto)
 
             if es_chat and usuario_str != "Global":
                 clave_img = self.imagenes_usuarios.get(usuario_str.lower())
